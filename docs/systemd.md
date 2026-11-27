@@ -8,10 +8,10 @@ dedicated, unprivileged `zhtps` user. Both listeners default to loopback: HTTP o
 ## Install
 
 Run these commands from the repository root on the destination host, using
-Zig 0.16.0. Create the service account once; skip `useradd` if it already exists.
+Zig 0.17.1. Create the service account once; skip `useradd` if it already exists.
 
 ```sh
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 sudo useradd --system --user-group --no-create-home --home-dir /nonexistent \
   --shell /usr/sbin/nologin zhtps
 sudo install -o root -g root -m 0755 zig-out/bin/zhtps /usr/local/bin/zhtps

@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('name')
     parser.add_argument('--source', type=Path, default=ROOT)
-    parser.add_argument('--optimize', default='ReleaseSafe')
+    parser.add_argument('--optimize', default='safe')
     parser.add_argument('--step', action='append', default=[])
     parser.add_argument('--zig-option', action='append', default=[])
     args = parser.parse_args()
@@ -31,9 +31,9 @@ def main():
     folder.mkdir(exist_ok=False)
     snapshot = Path(tempfile.mkdtemp(prefix=f'zhtps-nginx-{args.name}-'))
     paths = [args.source / p for p in ('build.zig', 'build.zig.zon', 'README.md', 'AGENTS.md')]
-    for base in ('src', 'bench', 'tests', 'deploy', 'examples/embedded'):
+    for base in ('src', 'build', 'licenses', 'bench', 'tests', 'deploy', 'examples/embedded'):
         paths.extend(p for p in (args.source / base).rglob('*')
-                     if p.is_file() and p.suffix in ('.zig', '.zon', '.py', '.go', '.md', '.txt')
+                     if p.is_file() and p.suffix in ('.zig', '.zon', '.py', '.go', '.md', '.txt', '.h', '.s', '.c')
                      and not any(part in ('.zig-cache', 'zig-pkg', '__pycache__', 'zig-out')
                                  for part in p.relative_to(args.source / base).parts))
     paths = sorted(set(paths))
@@ -45,8 +45,8 @@ def main():
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, destination)
     (snapshot / 'zig-pkg').symlink_to(ROOT / 'zig-pkg', target_is_directory=True)
-    command = ['zig', 'build', *(args.step or ['install']), f'-Doptimize={args.optimize}',
-               '--global-cache-dir', str(ROOT / '.zig-global-cache'),
+    command = ['env', f"ZIG_GLOBAL_CACHE_DIR={ROOT / '.zig-global-cache'}",
+               'zig', 'build', *(args.step or ['install']), f'-Doptimize={args.optimize}',
                '--prefix', str(snapshot / 'out'), '--summary', 'all', *args.zig_option]
     receipt = dict(snapshot=str(snapshot), command=command,
                    source_archive_sha256=digest(folder / 'source.tar.gz'),

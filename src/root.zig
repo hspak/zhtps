@@ -1,4 +1,4 @@
-//! Embeddable HTTP/1.1 and HTTP/2 server for Zig 0.16 on Linux x86-64-v4 with io_uring.
+//! Embeddable HTTP/1.1 and HTTP/2 server for Zig 0.17 on Linux x86-64-v4 with io_uring.
 
 const server = @import("server.zig");
 const endpoints = @import("endpoint.zig");

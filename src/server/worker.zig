@@ -413,7 +413,7 @@ pub fn Worker(comptime App: type) type {
         const ApplicationExecutor = struct {
             owner: *Self,
             io: std.Io,
-            lanes: [std.meta.fields(ApplicationLane).len]LaneQueue,
+            lanes: [@typeInfo(ApplicationLane).@"enum".field_names.len]LaneQueue,
             task_storage: []Task,
             completions: []Completion,
             completion_mutex: std.Io.Mutex = .init,
@@ -506,7 +506,7 @@ pub fn Worker(comptime App: type) type {
                 var task_offset: usize = 0;
                 inline for (std.meta.tags(ApplicationLane)) |lane| {
                     const count = App.laneOptions(lane).queue * options.worker_count;
-                    executor.lanes[@intFromEnum(lane)] = .{
+                    executor.lanes[@backingInt(lane)] = .{
                         .tasks = task_storage[task_offset..][0..count],
                     };
                     task_offset += count;
@@ -548,7 +548,7 @@ pub fn Worker(comptime App: type) type {
             }
 
             fn submit(executor: *ApplicationExecutor, lane_id: ApplicationLane, task: Task) bool {
-                const lane = &executor.lanes[@intFromEnum(lane_id)];
+                const lane = &executor.lanes[@backingInt(lane_id)];
                 lane.mutex.lockUncancelable(executor.io);
                 defer lane.mutex.unlock(executor.io);
                 if (lane.stopping or lane.count == lane.tasks.len) return false;
@@ -663,7 +663,7 @@ pub fn Worker(comptime App: type) type {
             }
 
             fn takeTask(executor: *ApplicationExecutor, lane_id: ApplicationLane) ?Task {
-                const lane = &executor.lanes[@intFromEnum(lane_id)];
+                const lane = &executor.lanes[@backingInt(lane_id)];
                 lane.mutex.lockUncancelable(executor.io);
                 defer lane.mutex.unlock(executor.io);
                 while (lane.count == 0 and !lane.stopping) {
@@ -727,7 +727,7 @@ pub fn Worker(comptime App: type) type {
         }
 
         fn token(kind: Kind, index: usize, generation: u32) u64 {
-            return (@as(u64, generation) << 32) | (@as(u64, index) << 8) | @intFromEnum(kind);
+            return (@as(u64, generation) << 32) | (@as(u64, index) << 8) | @backingInt(kind);
         }
 
         fn control(kind: Kind) u64 {
@@ -1183,7 +1183,7 @@ pub fn Worker(comptime App: type) type {
                 0..,
             ) |full, small, index| {
                 const size = if (connection.admin) full else @min(full, small);
-                if (index == @intFromEnum(kind)) return connection.small_storage[offset..][0..size];
+                if (index == @backingInt(kind)) return connection.small_storage[offset..][0..size];
                 offset += size + buffer_gap;
             }
             unreachable;
@@ -1281,7 +1281,7 @@ pub fn Worker(comptime App: type) type {
         }
 
         fn ensureBuffer(self: *Self, connection: *Connection, kind: Buffer) bool {
-            const index = @intFromEnum(kind);
+            const index = @backingInt(kind);
             const pool = &self.buffer_pools[index];
             const destination = bufferSlice(connection, kind);
             if (destination.len >= pool.size) return true;
@@ -1321,7 +1321,7 @@ pub fn Worker(comptime App: type) type {
         fn releaseBuffers(self: *Self, connection: *Connection, closing: bool) void {
             var released = false;
             inline for (std.meta.tags(Buffer)) |kind| {
-                const index = @intFromEnum(kind);
+                const index = @backingInt(kind);
                 if (connection.large_buffers[index]) |block| release: {
                     if (kind == .receive and !closing and
                         (connection.receive_pending or connection.receive_start < connection.receive_end))
@@ -1500,7 +1500,7 @@ pub fn Worker(comptime App: type) type {
         fn discardCompletion(self: *Self, completion: linux.io_uring_cqe) void {
             std.debug.assert(self.pending > 0);
             self.pending -= 1;
-            const kind: Kind = @enumFromInt(@as(u8, @truncate(completion.user_data)));
+            const kind: Kind = @fromBackingInt(@truncate(completion.user_data));
             if ((kind == .accept or kind == .accept_admin or kind == .accept_redirect) and completion.res >= 0)
                 platform.close(completion.res);
         }
@@ -1611,7 +1611,7 @@ pub fn Worker(comptime App: type) type {
                 .redirect => self.redirect_listener.fd,
             };
             try self.ensureSubmission();
-            const peer = &self.accept_peers[@intFromEnum(listener)];
+            const peer = &self.accept_peers[@backingInt(listener)];
             peer.address_len = @sizeOf(@TypeOf(peer.address));
             _ = self.ring.accept(
                 control(kind),
@@ -1730,7 +1730,7 @@ pub fn Worker(comptime App: type) type {
             std.debug.assert(self.pending > 0);
             self.pending -= 1;
             self.metrics.recorder().add(.io_completions_total, 1);
-            const kind: Kind = @enumFromInt(@as(u8, @truncate(completion.user_data)));
+            const kind: Kind = @fromBackingInt(@truncate(completion.user_data));
             if (self.config.verbose and kind != .log_write and kind != .tick) self.logger.emit(.{
                 .timestamp_ns = platform.realtimeNs(self.io),
                 .level = .debug,
@@ -1765,14 +1765,14 @@ pub fn Worker(comptime App: type) type {
                         },
                     };
                     if (completion.res < 0) {
-                        if (completion.res == -@as(i32, @intFromEnum(linux.E.CANCELED))) return;
+                        if (completion.res == -@as(i32, @backingInt(linux.E.CANCELED))) return;
                         // Shutting down a listener can finish its pending accept
                         // with EINVAL before the cancellation reaches the kernel.
                         if (self.draining and
-                            completion.res == -@as(i32, @intFromEnum(linux.E.INVAL))) return;
-                        if (completion.res == -@as(i32, @intFromEnum(linux.E.INVAL)) or
-                            completion.res == -@as(i32, @intFromEnum(linux.E.NOSYS)) or
-                            completion.res == -@as(i32, @intFromEnum(linux.E.OPNOTSUPP)))
+                            completion.res == -@as(i32, @backingInt(linux.E.INVAL))) return;
+                        if (completion.res == -@as(i32, @backingInt(linux.E.INVAL)) or
+                            completion.res == -@as(i32, @backingInt(linux.E.NOSYS)) or
+                            completion.res == -@as(i32, @backingInt(linux.E.OPNOTSUPP)))
                             return error.IoUringOperationUnsupported;
                         self.metrics.recorder().add(.io_errors_total, 1);
                         // Descriptor/memory exhaustion must not become a loop
@@ -1798,13 +1798,13 @@ pub fn Worker(comptime App: type) type {
                 .application => {
                     self.application_event_pending = false;
                     if (completion.res < 0 and
-                        completion.res != -@as(i32, @intFromEnum(linux.E.CANCELED)))
+                        completion.res != -@as(i32, @backingInt(linux.E.CANCELED)))
                         return error.IoUringResources;
                     if (!self.stopping) try self.finishApplications();
                 },
                 .log_write => {
                     self.logging = false;
-                    if (self.config.victoria_logs != null and completion.res == -@as(i32, @intFromEnum(linux.E.CANCELED))) {
+                    if (self.config.victoria_logs != null and completion.res == -@as(i32, @backingInt(linux.E.CANCELED))) {
                         // Atomic pipe writes leave their records untouched on
                         // cancellation; the sender drains these after workers join.
                         self.releaseLog();
@@ -1905,7 +1905,7 @@ pub fn Worker(comptime App: type) type {
             connection.redirect = listener == .redirect;
             connection.client_ip_len = if (self.config.access_log) @intCast(formatClientIp(
                 &connection.client_ip,
-                &self.accept_peers[@intFromEnum(listener)].address,
+                &self.accept_peers[@backingInt(listener)].address,
             ).len) else 0;
             connection.generation +%= 1;
             connection.phase = .reading;
@@ -2241,7 +2241,7 @@ pub fn Worker(comptime App: type) type {
             const connection = &self.connections[index];
             const session = connection.tls.?;
             if (result > 0) session.received(@intCast(result));
-            if (result <= 0 and result != -@as(i32, @intFromEnum(linux.E.CANCELED))) {
+            if (result <= 0 and result != -@as(i32, @backingInt(linux.E.CANCELED))) {
                 self.metrics.recorder().add(.peer_disconnects_total, 1);
                 try self.forceClose(index);
                 return;
@@ -2367,8 +2367,8 @@ pub fn Worker(comptime App: type) type {
             const connection = &self.connections[index];
             if (result <= 0) {
                 if (result < 0 and connection.phase == .writing) return;
-                if (connection.phase == .drain and (result == -@as(i32, @intFromEnum(linux.E.CANCELED)) or
-                    result == -@as(i32, @intFromEnum(linux.E.INTR))))
+                if (connection.phase == .drain and (result == -@as(i32, @backingInt(linux.E.CANCELED)) or
+                    result == -@as(i32, @backingInt(linux.E.INTR))))
                 {
                     // The deadline canceled the old body/header read. Its CQE
                     // can arrive after the final response send has completed.
@@ -4650,7 +4650,7 @@ test "late canceled receive preserves the response drain" {
         .stop = &stop,
         .active_connections = 1,
     };
-    try server.received(0, -@as(i32, @intFromEnum(linux.E.CANCELED)));
+    try server.received(0, -@as(i32, @backingInt(linux.E.CANCELED)));
     try std.testing.expectEqual(.drain, connections[0].phase);
     try std.testing.expect(connections[0].receive_pending);
     try std.testing.expectEqual(@as(u64, 0), server.metrics.get(.peer_disconnects_total));
@@ -4963,6 +4963,7 @@ test "request cache exhaustion preserves admin storage and recovers after releas
 }
 
 test "stream batching preserves producer capacity and a deferred fragment" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const testing = std.testing;
     const test_app = struct {
         pub const Exchange = struct {
@@ -4992,14 +4993,14 @@ test "stream batching preserves producer capacity and a deferred fragment" {
     };
     try TestServer.fillStream(&connection);
     try testing.expectEqualStrings(
-        "32\r\n" ++ "A" ** 50 ++ "\r\n",
+        "32\r\n" ++ repeat("A", 50) ++ "\r\n",
         output[0..connection.output_len],
     );
     try testing.expectEqual(@as(usize, 2), connection.exchange.calls);
     try testing.expect(connection.stream_fragment != null);
     try TestServer.fillStream(&connection);
     try testing.expectEqualStrings(
-        "32\r\n" ++ "B" ** 50 ++ "\r\n3\r\nend\r\n",
+        "32\r\n" ++ repeat("B", 50) ++ "\r\n3\r\nend\r\n",
         output[0..connection.output_len],
     );
     try testing.expectEqual(@as(usize, 3), connection.exchange.calls);
@@ -5011,6 +5012,7 @@ test "stream batching preserves producer capacity and a deferred fragment" {
 }
 
 test "stream batching bounds calls and rejects an empty fragment" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const test_app = struct {
         pub const Exchange = struct {
             calls: usize = 0,
@@ -5035,7 +5037,7 @@ test "stream batching bounds calls and rejects an empty fragment" {
     };
     try TestServer.fillStream(&connection);
     try std.testing.expectEqual(@as(usize, 16), connection.exchange.calls);
-    try std.testing.expectEqualStrings("1\r\nx\r\n" ** 16, output[0..connection.output_len]);
+    try std.testing.expectEqualStrings(repeat("1\r\nx\r\n", 16), output[0..connection.output_len]);
     try std.testing.expect(connection.streaming);
     connection.exchange.empty = true;
     try std.testing.expectError(error.EmptyStreamFragment, TestServer.fillStream(&connection));
@@ -5100,7 +5102,7 @@ test "connection storage is retained through every cancellation completion order
                 }, 0..) |kind, completed| {
                     try server.complete(.{
                         .user_data = TestServer.token(kind, 0, connections[0].generation),
-                        .res = -@as(i32, @intFromEnum(linux.E.CANCELED)),
+                        .res = -@as(i32, @backingInt(linux.E.CANCELED)),
                         .flags = 0,
                     });
                     if (completed < 3) {
@@ -5237,7 +5239,7 @@ test "response batch cancellation retains pool storage until both completions" {
         for (order, 0..) |kind, completed| {
             try instance.complete(.{
                 .user_data = TestServer.token(kind, 0, 0),
-                .res = -@as(i32, @intFromEnum(linux.E.CANCELED)),
+                .res = -@as(i32, @backingInt(linux.E.CANCELED)),
                 .flags = 0,
             });
             if (completed == 0) {

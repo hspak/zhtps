@@ -120,7 +120,7 @@ test "scratch accounts for alignment and reuses only the last allocation" {
     try testing.expectEqual(@as(usize, 15), scratch.end_index);
     try testing.expectEqualStrings("first", first);
     const saved = scratch.end_index;
-    const huge_alignment: Alignment = @enumFromInt(@bitSizeOf(usize) - 1);
+    const huge_alignment: Alignment = @fromBackingInt(@intCast(@bitSizeOf(usize) - 1));
     try testing.expect(gpa.rawAlloc(1, huge_alignment, @returnAddress()) == null);
     try testing.expectEqual(saved, scratch.end_index);
 }

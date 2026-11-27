@@ -618,6 +618,18 @@ test "dependency returns startup errors and releases a partially bound listener"
     defer zhtps.platform.close(rebound.fd);
 }
 
+// Shutdown may discard queued records. Let the worker finish the write under test first.
+fn waitForLog(file: std.Io.File, needle: []const u8) !void {
+    var buffer: [8192]u8 = undefined;
+    const deadline = zhtps.platform.monotonicNs() + std.time.ns_per_s;
+    while (zhtps.platform.monotonicNs() < deadline) {
+        const len = try file.readPositionalAll(std.testing.io, &buffer, 0);
+        if (std.mem.find(u8, buffer[0..len], needle) != null) return;
+        try std.testing.io.sleep(.fromMilliseconds(10), .awake);
+    }
+    return error.LogTimeout;
+}
+
 test "dependency writes JSON to a borrowed log file and leaves it open" {
     const testing = std.testing;
     var temporary = testing.tmpDir(.{});
@@ -634,6 +646,7 @@ test "dependency writes JSON to a borrowed log file and leaves it open" {
                 .max_connections = 2,
                 .admin_connections = 0,
                 .log_fd = file.handle,
+                .workers = 2,
             },
         );
         defer server.deinit();
@@ -651,6 +664,8 @@ test "dependency writes JSON to a borrowed log file and leaves it open" {
             );
             defer testing.allocator.free(response);
             try testing.expect(std.mem.endsWith(u8, response, "\r\n\r\nZHTPS\n"));
+
+            try waitForLog(file, "\"event\":\"listening\"");
         }
         try testing.expectEqual(@as(?zhtps.RunError, null), serving.failure);
     }
@@ -701,7 +716,9 @@ test "dependency aggregates without allocating after server initialization" {
             server.requestStop();
             thread.join();
         }
-        const pipeline = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n" ** 32 ++
+        const get = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        const requests: [32][get.len]u8 = @splat(get.*);
+        const pipeline = std.mem.asBytes(&requests) ++
             "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
         const response = try request(testing.allocator, server.port(), pipeline);
         defer testing.allocator.free(response);
@@ -781,6 +798,7 @@ test "dependency preserves custom cleanup and access metadata with batching conf
             .response_batches = 8,
             .admission = .{ .max_active = 64 },
             .log_fd = file.handle,
+            .workers = 2,
         },
         .{ .services = &services },
     );
@@ -818,6 +836,7 @@ test "dependency preserves custom cleanup and access metadata with batching conf
         defer captured.deinit();
         const worker = captured.value.object.get("workers").?.array.items[0].object;
         try testing.expectEqual(@as(i64, 0), worker.get("response_batch_capacity").?.integer);
+        try waitForLog(file, "\"tag\":\"second\"");
     }
     try testing.expectEqual(@as(?zhtps.RunError, null), host.failure);
     try testing.expectEqual(@as(usize, 2), services.releases.load(.monotonic));

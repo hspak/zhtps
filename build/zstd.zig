@@ -4,7 +4,7 @@ const std = @import("std");
 
 pub const Options = struct {
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
 };
 
 /// Returns null while Zig fetches the lazy dependency and reruns configuration.

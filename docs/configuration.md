@@ -2,7 +2,7 @@
 
 Set runtime options with the standalone CLI (`zhtps --help`) or an embedded
 [`Config`](../src/Config.zig). Lane declarations belong to the application's
-compile-time API. Start with `-Doptimize=ReleaseSafe`; use a representative workload
+compile-time API. Start with `-Doptimize=safe`; use a representative workload
 to choose budgets, then test saturation and recovery using the [load tools](testing.md).
 
 ## Automatic defaults

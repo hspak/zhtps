@@ -1046,6 +1046,7 @@ fn writeTestField(writer: *std.Io.Writer, name: []const u8, value: []const u8) !
 }
 
 fn storageGrowthScenario(gpa: std.mem.Allocator) !void {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const Session = Connection(application, TestOwner);
     var owner: TestOwner = .{};
     defer Session.releaseCache(gpa, &owner);
@@ -1060,11 +1061,11 @@ fn storageGrowthScenario(gpa: std.mem.Allocator) !void {
     var buffer: [8192]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     try writer.writeAll("\x83\x87");
-    try writeTestField(&writer, ":path", "/" ++ "x" ** 300 ++ "/../echo");
+    try writeTestField(&writer, ":path", "/" ++ repeat("x", 300) ++ "/../echo");
     try writeTestField(&writer, ":authority", "localhost");
-    try writeTestField(&writer, "cookie", "a" ** 120);
-    try writeTestField(&writer, "cookie", "b" ** 120);
-    for (0..40) |_| try writeTestField(&writer, "x-growth", "v" ** 120);
+    try writeTestField(&writer, "cookie", repeat("a", 120));
+    try writeTestField(&writer, "cookie", repeat("b", 120));
+    for (0..40) |_| try writeTestField(&writer, "x-growth", repeat("v", 120));
     var frame: [9]u8 = .{
         0,
         0,
@@ -1082,12 +1083,12 @@ fn storageGrowthScenario(gpa: std.mem.Allocator) !void {
     try session.drive();
     const request = &session.streams.?.request;
     try std.testing.expectEqualStrings("/echo", request.path);
-    try std.testing.expectEqualStrings("a" ** 120 ++ "; " ++ "b" ** 120, request.getHeader("cookie").?);
+    try std.testing.expectEqualStrings(repeat("a", 120) ++ "; " ++ repeat("b", 120), request.getHeader("cookie").?);
     try std.testing.expectEqual(@as(usize, 41), request.headers.len);
 
     _ = try session.engine.receive("\x00\x00\x05\x00\x00\x00\x00\x00\x01hello");
     writer = .fixed(&buffer);
-    for (0..40) |_| try writeTestField(&writer, "x-result", "t" ** 120);
+    for (0..40) |_| try writeTestField(&writer, "x-result", repeat("t", 120));
     frame[4] = 5;
     std.mem.writeInt(u24, frame[0..3], @intCast(writer.end), .big);
     _ = try session.engine.receive(&frame);
@@ -1096,7 +1097,7 @@ fn storageGrowthScenario(gpa: std.mem.Allocator) !void {
     try std.testing.expectEqual(@as(usize, 40), request.trailers.len);
     for (request.trailers) |field| {
         try std.testing.expectEqualStrings("x-result", field.name);
-        try std.testing.expectEqualStrings("t" ** 120, field.value);
+        try std.testing.expectEqualStrings(repeat("t", 120), field.value);
     }
     var received: usize = 0;
     while (true) {

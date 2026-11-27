@@ -384,6 +384,7 @@ test "batched log writes preserve partial records across queue wrap" {
 }
 
 test "access records preserve escaping, extra fields and overflow accounting" {
+    const repeat = @import("test_fixtures.zig").repeat;
     const testing = std.testing;
     var slots: [1]Slot = undefined;
     var metrics: Metrics = .{};
@@ -421,7 +422,7 @@ test "access records preserve escaping, extra fields and overflow accounting" {
     try testing.expectEqual(@as(i64, 7), parsed.value.object.get("worker").?.integer);
     logger.consume();
     event.reason = null;
-    event.method = "x" ** 2048;
+    event.method = repeat("x", 2048);
     logger.emit(event);
     try testing.expect(logger.peek() == null);
     try testing.expectEqual(@as(u64, 1), metrics.get(.log_dropped_total));

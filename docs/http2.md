@@ -9,7 +9,7 @@ clients without ALPN continue to use HTTP/1. TLS remains restricted to TLS 1.3.
 The built-in application and generated endpoints both work over HTTP/2.
 
 ```sh
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 ./zig-out/bin/zhtps --port 8443 \
   --tls-certificate /path/fullchain.pem --tls-key /path/key.pem
 curl --http2 --cacert /path/ca.pem https://localhost:8443/

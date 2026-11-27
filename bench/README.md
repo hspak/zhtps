@@ -7,7 +7,7 @@
 
 ## Access logs
 
-Use `zig build -Doptimize=ReleaseSafe install-access-log` to build the isolated
+Use `zig build -Doptimize=safe install-access-log` to build the isolated
 formatting/queue benchmark. `bench/measure_access_log.py` alternates binaries and
 checks byte counts and queue accounting. `bench/access_log.py` compares real
 servers with file or pipe sinks, logging-disabled controls, fixed-rate or
@@ -235,11 +235,11 @@ these runs. See [the multicore results](../docs/go-comparison-workers.md).
 
 ## Sustained fixed-rate overload
 
-Build the ReleaseSafe server and the fixed-rate-capable client:
+Build the server in safe mode and compile the fixed-rate client.
 
 ```sh
-zig build --release=safe --prefix zig-out/bench/overload \
-  --cache-dir /tmp/zhtps-overload-cache --global-cache-dir /tmp/zhtps-zig-global
+ZIG_GLOBAL_CACHE_DIR=/tmp/zhtps-zig-global zig build --release=safe --prefix zig-out/bench/overload \
+  --cache-dir /tmp/zhtps-overload-cache
 GOCACHE=/tmp/zhtps-go-cache go build -o zig-out/bench/load \
   bench/load/main.go bench/load/offered.go
 ```
@@ -557,7 +557,7 @@ The upload fixture accepts up to 8 MiB and returns length plus CRC32. The prior
 version buffers and hashes the complete body; streaming hashes decoded chunks.
 `-Dupload-observe=false` removes correctness-fixture progress counters and gates
 from both measured variants. Correctness tests use the default observation mode:
-`zig build test-upload -Doptimize=ReleaseSafe`. `-Dbody-streaming=false` selects
+`zig build test-upload -Doptimize=safe`. `-Dbody-streaming=false` selects
 the buffered benchmark fixture; it is not the incremental test mode.
 
 `upload_compare.py` rotates 64 KiB and 8 MiB requests across 32 persistent remote

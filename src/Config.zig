@@ -230,7 +230,7 @@ pub fn validate(config: Config) Error!void {
 pub fn resolveWorkerCpus(config: Config, cpus: *[256]u16) Error![]const u16 {
     if (config.worker_cpus.len == 0 or std.mem.eql(u8, config.worker_cpus, "inherit")) return cpus[0..0];
     var count: usize = 0;
-    var seen = std.StaticBitSet(1024).initEmpty();
+    var seen = std.bit_set.Static(1024).empty;
     var parts = std.mem.splitScalar(u8, config.worker_cpus, ',');
     while (parts.next()) |part| {
         var range = std.mem.splitScalar(u8, part, '-');

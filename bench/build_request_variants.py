@@ -13,9 +13,10 @@ OUTPUT = ROOT / "docs/critical-path-experiments"
 
 def build(name, workspace, output, global_cache=Path("/tmp/zhtps-zig-global")):
     tree = workspace.resolve() / name
-    command = ["zig", "build", "install", "install-hot-paths", "--release=safe", "-Dcpu=x86_64_v4",
+    command = ["env", f"ZIG_GLOBAL_CACHE_DIR={global_cache.resolve()}",
+               "zig", "build", "install", "install-hot-paths", "--release=safe", "-Dcpu=x86_64_v4",
                "--prefix", str(tree / "out"), "--cache-dir", str(tree / "cache"),
-               "--global-cache-dir", str(global_cache), "--verbose"]
+               "--verbose"]
     result = subprocess.run(command, cwd=tree, capture_output=True, text=True)
     log = result.stdout + result.stderr
     if result.returncode:
@@ -25,13 +26,17 @@ def build(name, workspace, output, global_cache=Path("/tmp/zhtps-zig-global")):
     binaries = {name: hashlib.sha256((tree / "out/bin" / name).read_bytes()).hexdigest() for name in ("zhtps", "hot-paths")}
     # Cached builds may omit compiler commands. Accept one only when its existing
     # provenance still identifies this exact tree, source set, and executables.
-    if f"-Mzhtps={tree}/src/root.zig" not in log:
+    def identifies_tree(text):
+        return any(arg in (f"-Mzhtps={tree}/src/root.zig", "-Mzhtps=src/root.zig")
+                   for arg in text.split())
+
+    if not identifies_tree(log):
         previous = output / (name + "-build.json")
         evidence = output / (name + "-build.txt")
         record = json.loads(previous.read_text()) if previous.exists() else {}
         if (record.get("cwd") != str(tree) or record.get("sources") != sources or
                 record.get("binaries") != binaries or not evidence.exists() or
-                f"-Mzhtps={tree}/src/root.zig" not in evidence.read_text()):
+                not identifies_tree(evidence.read_text())):
             raise RuntimeError(f"{name}: missing compiler source-root evidence; use a fresh tree-local cache")
         return record
     (output / (name + "-build.txt")).write_text(log)

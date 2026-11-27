@@ -2,7 +2,7 @@
     .name = .zhtps,
     .version = "0.0.0",
     .fingerprint = 0x3e194963961876da, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .zstd = .{
             .url = "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
@@ -20,8 +20,8 @@
             .lazy = true,
         },
         .zeit = .{
-            .url = "git+https://github.com/rockorager/zeit?ref=v0.9.0#b1c1c2fcbc71fd7799a316bbcf0ff88d06d80ccc",
-            .hash = "zeit-0.9.0-5I6bk2m9AgBSMH8-L6rYJkwuQAyhXplnfxnvTSGzVHUR",
+            .url = "git+https://github.com/rockorager/zeit?ref=v0.10.0#06bb7b462b4218770fb5438ebe6b0c0c5ef18888",
+            .hash = "zeit-0.10.0-5I6bkxS-AgAaI3lI3RsXsWnPw7sMCqJKoFnSB8_QRAoo",
         },
     },
     .paths = .{
@@ -40,5 +40,6 @@
         "deploy",
         "docs",
         "README.md",
+        "zig0.17.md",
     },
 }

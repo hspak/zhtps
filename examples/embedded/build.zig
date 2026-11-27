@@ -47,8 +47,10 @@ pub fn build(b: *std.Build) void {
         .root_module = main,
         .filters = if (filter) |name| &.{name} else &.{},
     });
+    const run_tests = b.addRunArtifact(tests);
+    run_tests.setCwd(b.path("."));
     b.step(
         "test",
         "Exercise the library through a separate consumer",
-    ).dependOn(&b.addRunArtifact(tests).step);
+    ).dependOn(&run_tests.step);
 }

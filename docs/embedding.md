@@ -10,11 +10,10 @@ relative to that manifest):
 ```
 
 For a remote dependency, use `zig fetch --save=zhtps <archive-url>` with an archive
-of the desired revision. Remove an existing local `.path` entry first: Zig 0.16
-otherwise keeps that field when overwriting the dependency. Zig records the
-archive URL and content hash in your manifest. This
-project currently targets Zig 0.16.0; serving requires Linux x86-64-v4, Linux 6.0+
-and permission to use io_uring. It does not provide a portable transport backend.
+of the desired revision. When switching from a local checkout, remove its existing
+`.path` entry first. Zig records the archive URL and content hash in your manifest.
+ZHTPS targets Zig 0.17.1. Serving requires Linux 6.0+, an x86-64-v4 CPU and
+permission to use io_uring.
 
 In your `build.zig`, import the module into your executable or library's root
 module. `target` and `optimize` below are your usual build options:
@@ -153,4 +152,4 @@ the application's responsibility.
 `platform.listen` takes `ListenOptions` as its third argument. Port sharing is
 disabled by default; the server enables it explicitly for public worker sockets.
 Server executables use position-independent code so Linux can randomize their
-load address. Prefer ReleaseSafe for production runtime checks.
+load address. Prefer safe mode for production runtime checks.

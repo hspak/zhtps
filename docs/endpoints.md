@@ -495,5 +495,5 @@ Run `zig build test-library` for endpoint wire regressions and
 borrowed-buffer lifetime and deadlines. `zig build test-response-streaming` checks
 generated response streaming over HTTP/1 and TLS; `zig build test-http2` covers
 streaming, multiplexing, flow control and resets over HTTP/2. These accept
-`-Doptimize=ReleaseSafe` as well as the default Debug build. Unfiltered
+`-Doptimize=safe` as well as the default debug build. Unfiltered
 `zig build test` also includes the declaration checks.

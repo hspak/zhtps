@@ -2,9 +2,7 @@
 
 const std = @import("std");
 const Config = @import("Config.zig");
-const c = @cImport({
-    @cInclude("tls_openssl.h");
-});
+const c = @import("c");
 const Tls = @This();
 
 handle: *c.SSL_CTX,
@@ -224,9 +222,9 @@ comptime {
 /// Loads credentials before listeners start. Owns the OpenSSL configuration;
 /// sessions may share it across threads, but configuration is immutable after init.
 pub fn init(self: *Tls, gpa: std.mem.Allocator, options: Config.Tls) Error!void {
-    const certificate = try gpa.dupeZ(u8, options.certificate);
+    const certificate = try gpa.dupeSentinel(u8, options.certificate, 0);
     defer gpa.free(certificate);
-    const private_key = try gpa.dupeZ(u8, options.private_key);
+    const private_key = try gpa.dupeSentinel(u8, options.private_key, 0);
     defer gpa.free(private_key);
     c.ERR_clear_error();
     const handle = c.SSL_CTX_new(c.TLS_server_method()) orelse return failure(error.OutOfMemory);

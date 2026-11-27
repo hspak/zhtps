@@ -1,10 +1,7 @@
 //! Bounded boot-time compression with HTTP-compatible zstd frames.
 
 const std = @import("std");
-const c = @cImport({
-    @cInclude("zstd.h");
-    @cInclude("zstd_errors.h");
-});
+const c = @import("c");
 
 pub const Error = std.mem.Allocator.Error || std.Io.File.ReadPositionalError ||
     std.Io.File.Writer.Error || error{ FileChanged, CompressionError };

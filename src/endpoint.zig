@@ -203,8 +203,8 @@ const PendingLogs = struct {
         record.fields.reset();
         const info = @typeInfo(@TypeOf(values));
         if (info != .@"struct") @compileError("structured log fields must be a struct literal");
-        inline for (info.@"struct".fields) |field| {
-            record.fields.put(field.name, @field(values, field.name));
+        inline for (info.@"struct".field_names) |name| {
+            record.fields.put(name, @field(values, name));
         }
         logs.len += 1;
     }
@@ -384,7 +384,7 @@ pub fn Call(comptime Api: type) type {
         pub fn text(_: *Self, status: Status, bytes: []const u8) http.Response {
             std.debug.assert(!bodyless(status) or bytes.len == 0);
             return .{
-                .status = @intFromEnum(status),
+                .status = @backingInt(status),
                 .headers = &.{.{ .name = "Content-Type", .value = "text/plain; charset=utf-8" }},
                 .body = .{ .bytes = bytes },
             };
@@ -399,7 +399,7 @@ pub fn Call(comptime Api: type) type {
         pub fn stream(call: *Self, options: StreamOptions, producer: Producer) http.Response {
             call.response_producer.* = producer;
             return .{
-                .status = @intFromEnum(options.status),
+                .status = @backingInt(options.status),
                 .headers = options.headers,
                 .body = .{ .stream = options.length },
                 .close = options.close,
@@ -419,7 +419,7 @@ pub fn Call(comptime Api: type) type {
 
         /// Uses no scratch and borrows no payload; valid for bodyless statuses.
         pub fn empty(_: *Self, status: Status) http.Response {
-            return .{ .status = @intFromEnum(status) };
+            return .{ .status = @backingInt(status) };
         }
 
         /// Copies Location into scratch retained through response completion.
@@ -476,7 +476,7 @@ pub fn Call(comptime Api: type) type {
                 .name = "Location",
                 .value = try call.scratch.allocator().dupe(u8, location),
             };
-            return .{ .status = @intFromEnum(status), .headers = headers };
+            return .{ .status = @backingInt(status), .headers = headers };
         }
 
         /// Serializes into scratch retained through response completion. Bodyless
@@ -489,7 +489,7 @@ pub fn Call(comptime Api: type) type {
             const bytes = try bounded_json.write(call.scratch.buffer[start..], value);
             call.scratch.end_index += bytes.len;
             return .{
-                .status = @intFromEnum(status),
+                .status = @backingInt(status),
                 .headers = &.{.{ .name = "Content-Type", .value = "application/json" }},
                 .body = .{ .bytes = bytes },
             };
@@ -729,8 +729,8 @@ pub fn Application(comptime Api: type) type {
         comptime {
             _ = routes;
             if (@hasDecl(Api, "lanes")) {
-                for (std.meta.fields(@TypeOf(Api.lanes))) |field| {
-                    routing.validateOptions(@TypeOf(@field(Api.lanes, field.name)), &.{
+                for (@typeInfo(@TypeOf(Api.lanes)).@"struct".field_names) |field_name| {
+                    routing.validateOptions(@TypeOf(@field(Api.lanes, field_name)), &.{
                         "threads",
                         "queue",
                         "timeout_ms",
@@ -809,9 +809,9 @@ pub fn Application(comptime Api: type) type {
         /// Resolves declared lane settings, filling omitted fields with bounded defaults.
         pub fn laneOptions(lane: Lane) LaneOptions {
             if (comptime !@hasDecl(Api, "lanes")) return .{};
-            inline for (std.meta.fields(@TypeOf(Api.lanes))) |field| {
-                if (lane == @field(Lane, field.name)) {
-                    const options = @field(Api.lanes, field.name);
+            inline for (@typeInfo(@TypeOf(Api.lanes)).@"struct".field_names) |field_name| {
+                if (lane == @field(Lane, field_name)) {
+                    const options = @field(Api.lanes, field_name);
                     return .{
                         .threads = if (comptime @hasField(@TypeOf(options), "threads"))
                             options.threads
@@ -1288,8 +1288,8 @@ fn HandlerApi(comptime handler: anytype) type {
     if (@typeInfo(Function) != .@"fn")
         @compileError("endpoint handler must be a function or function pointer");
     const info = @typeInfo(Function).@"fn";
-    if (info.params.len != 1) @compileError("endpoint handlers take one *zhtps.Call argument");
-    const Pointer = info.params[0].type orelse
+    if (info.param_types.len != 1) @compileError("endpoint handlers take one *zhtps.Call argument");
+    const Pointer = info.param_types[0] orelse
         @compileError("endpoint handler argument must have a concrete type");
     const pointer = @typeInfo(Pointer);
     if (pointer != .pointer or pointer.pointer.size != .one)
@@ -1314,7 +1314,7 @@ fn GroupApi(comptime routes: anytype) type {
 
 fn LaneEnum(comptime Api: type) type {
     if (comptime !@hasDecl(Api, "lanes")) return enum { default };
-    if (std.meta.fields(@TypeOf(Api.lanes)).len == 0)
+    if (@typeInfo(@TypeOf(Api.lanes)).@"struct".field_names.len == 0)
         @compileError("an application must declare at least one lane");
     return std.meta.FieldEnum(@TypeOf(Api.lanes));
 }
@@ -1364,13 +1364,14 @@ fn HandlerErrors(comptime Api: type) type {
     const ErrorSet = if (comptime @hasDecl(Api, "HandlerError")) Api.HandlerError else EndpointError;
     const info = @typeInfo(ErrorSet);
     if (info != .error_set) @compileError("Api.HandlerError must be an error set");
-    if (info.error_set == null) @compileError("Api.HandlerError must be a closed error set");
+    const names = info.error_set.error_names orelse @compileError("Api.HandlerError must be a closed error set");
+    const required_names = @typeInfo(EndpointError).error_set.error_names.?;
     // Filesystem errors enlarge the pairwise check for custom handler error sets.
-    @setEvalBranchQuota(1000 + @typeInfo(EndpointError).error_set.?.len * info.error_set.?.len * 20);
-    for (@typeInfo(EndpointError).error_set.?) |required| {
+    @setEvalBranchQuota(1000 + required_names.len * names.len * 20);
+    for (required_names) |required| {
         const found = found: {
-            for (info.error_set.?) |item| {
-                if (std.mem.eql(u8, item.name, required.name)) break :found true;
+            for (names) |name| {
+                if (std.mem.eql(u8, name, required)) break :found true;
             }
             break :found false;
         };
@@ -1436,6 +1437,7 @@ fn accessValue(access: *Access, value: anytype) ?Logger.Attribute.Scalar {
         .frame,
         .@"anyframe",
         .vector,
+        .spirv,
         => null,
     };
 }
@@ -1776,6 +1778,7 @@ test "empty query pairs do not match an empty name" {
 }
 
 test "response helpers preserve prior allocations and roll back failed serialization" {
+    const repeat = @import("test_fixtures.zig").repeat;
     const api = struct {
         const Node = struct { next: ?*Node = null };
         fn respond(call: *Call(@This())) !http.Response {
@@ -1787,9 +1790,9 @@ test "response helpers preserve prior allocations and roll back failed serializa
             const saved = call.scratch.end_index;
             try std.testing.expectError(error.JsonTooDeep, call.json(.ok, node));
             try std.testing.expectEqual(saved, call.scratch.end_index);
-            try std.testing.expectError(error.OutOfMemory, call.json(.ok, "x" ** 4096));
+            try std.testing.expectError(error.OutOfMemory, call.json(.ok, repeat("x", 4096)));
             try std.testing.expectEqual(saved, call.scratch.end_index);
-            try std.testing.expectError(error.OutOfMemory, call.redirect(.see_other, "x" ** 4096));
+            try std.testing.expectError(error.OutOfMemory, call.redirect(.see_other, repeat("x", 4096)));
             try std.testing.expectEqual(saved, call.scratch.end_index);
             const next = try call.json(.ok, .{ .ok = true });
             try std.testing.expectEqualStrings("{\"ok\":true}", next.body.bytes);
@@ -1815,6 +1818,7 @@ test "response helpers preserve prior allocations and roll back failed serializa
 }
 
 test "scratch exhaustion preserves cleanup inputs and reclaims the next request budget" {
+    const repeat = @import("test_fixtures.zig").repeat;
     const api = struct {
         const C = Call(@This());
         pub const Services = struct { releases: usize = 0, intact: bool = true };
@@ -1831,7 +1835,7 @@ test "scratch exhaustion preserves cleanup inputs and reclaims the next request 
                 call.services.intact = false;
             } else |err| {
                 call.services.intact = call.services.intact and err == error.OutOfMemory and
-                    std.mem.eql(u8, call.local.retained, "x" ** 64) and
+                    std.mem.eql(u8, call.local.retained, repeat("x", 64)) and
                     std.mem.eql(u8, call.bodyBytes(), "body");
             }
             call.services.releases += 1;
@@ -1858,7 +1862,7 @@ test "scratch exhaustion preserves cleanup inputs and reclaims the next request 
         try exchange.receiveBody("body");
         const response = exchange.respond(&request);
         try std.testing.expectEqual(@as(u16, 200), response.status);
-        try std.testing.expectEqualStrings("x" ** 64, response.body.bytes);
+        try std.testing.expectEqualStrings(repeat("x", 64), response.body.bytes);
         exchange.releaseApplication(&request);
         exchange.releaseApplication(&request);
     }

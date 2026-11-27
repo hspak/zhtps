@@ -27,7 +27,7 @@ those modules should select system OpenSSL.
 
 `build/openssl.zig` supplies the consumer's target, optimization mode, and PIC.
 It rejects upstream version metadata that differs from the generated inputs.
-It keeps C assertions in Debug/ReleaseSafe and disables them in ReleaseFast/ReleaseSmall.
+It enables C assertions in `debug` and `safe` modes and disables them in `fast` and `small`.
 The function-type sanitizer is disabled for OpenSSL's generic callback casts;
 other checks selected by Zig's optimization mode remain enabled.
 Build metadata identifies Zig and the optimization mode without embedding a

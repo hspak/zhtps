@@ -43,9 +43,9 @@ pub fn Metrics(comptime Definition: type) type {
             1_000_000_000,
         };
 
-        counters: [std.meta.fields(Counter).len]Atomic = @splat(.init(0)),
-        gauges: [std.meta.fields(Gauge).len]Atomic = @splat(.init(0)),
-        histograms: [std.meta.fields(Histogram).len]AtomicDistribution = @splat(.{}),
+        counters: [@typeInfo(Counter).@"enum".field_names.len]Atomic = @splat(.init(0)),
+        gauges: [@typeInfo(Gauge).@"enum".field_names.len]Atomic = @splat(.init(0)),
+        histograms: [@typeInfo(Histogram).@"enum".field_names.len]AtomicDistribution = @splat(.{}),
 
         const AtomicDistribution = struct {
             buckets: [bounds_ns.len + 1]Atomic = @splat(.init(0)),
@@ -53,9 +53,9 @@ pub fn Metrics(comptime Definition: type) type {
         };
 
         pub const Snapshot = struct {
-            counters: [std.meta.fields(Counter).len]u64 = @splat(0),
-            gauges: [std.meta.fields(Gauge).len]u64 = @splat(0),
-            histograms: [std.meta.fields(Histogram).len]Distribution = @splat(.{}),
+            counters: [@typeInfo(Counter).@"enum".field_names.len]u64 = @splat(0),
+            gauges: [@typeInfo(Gauge).@"enum".field_names.len]u64 = @splat(0),
+            histograms: [@typeInfo(Histogram).@"enum".field_names.len]Distribution = @splat(.{}),
 
             pub const Distribution = struct {
                 buckets: [bounds_ns.len + 1]u64 = @splat(0),
@@ -76,18 +76,18 @@ pub fn Metrics(comptime Definition: type) type {
 
         /// Safe from application executor threads and concurrent snapshot readers.
         pub fn add(metrics: *Self, id: Counter, amount: u64) void {
-            _ = metrics.counters[@intFromEnum(id)].fetchAdd(amount, .monotonic);
+            _ = metrics.counters[@backingInt(id)].fetchAdd(amount, .monotonic);
         }
 
         /// Gauges are summed across workers. Callers partitioned by worker should
         /// record their local value rather than a process-wide duplicate.
         pub fn set(metrics: *Self, id: Gauge, amount: u64) void {
-            metrics.gauges[@intFromEnum(id)].store(amount, .monotonic);
+            metrics.gauges[@backingInt(id)].store(amount, .monotonic);
         }
 
         /// Records a nanosecond duration using the server's histogram bounds.
         pub fn observe(metrics: *Self, id: Histogram, nanoseconds: u64) void {
-            const distribution = &metrics.histograms[@intFromEnum(id)];
+            const distribution = &metrics.histograms[@backingInt(id)];
             var bucket: usize = 0;
             while (bucket < bounds_ns.len and nanoseconds > bounds_ns[bucket]) : (bucket += 1) {}
             _ = distribution.buckets[bucket].fetchAdd(1, .monotonic);
@@ -127,7 +127,7 @@ pub fn Metrics(comptime Definition: type) type {
                     name,
                     namespace,
                     name,
-                    captured.counters[@intFromEnum(id)],
+                    captured.counters[@backingInt(id)],
                 });
             }
             inline for (std.meta.tags(Gauge)) |id| {
@@ -137,12 +137,12 @@ pub fn Metrics(comptime Definition: type) type {
                     name,
                     namespace,
                     name,
-                    captured.gauges[@intFromEnum(id)],
+                    captured.gauges[@backingInt(id)],
                 });
             }
             inline for (std.meta.tags(Histogram)) |id| {
                 const name = @tagName(id);
-                const distribution = &captured.histograms[@intFromEnum(id)];
+                const distribution = &captured.histograms[@backingInt(id)];
                 try writer.print("# TYPE {s}_{s} histogram\n", .{ namespace, name });
                 var count: u64 = 0;
                 for (bounds_ns, 0..) |bound, bucket| {
@@ -182,20 +182,20 @@ pub fn Metrics(comptime Definition: type) type {
             try json.beginObject();
             inline for (std.meta.tags(Counter)) |id| {
                 try json.objectField(@tagName(id));
-                try json.write(captured.counters[@intFromEnum(id)]);
+                try json.write(captured.counters[@backingInt(id)]);
             }
             try json.endObject();
             try json.objectField("gauges");
             try json.beginObject();
             inline for (std.meta.tags(Gauge)) |id| {
                 try json.objectField(@tagName(id));
-                try json.write(captured.gauges[@intFromEnum(id)]);
+                try json.write(captured.gauges[@backingInt(id)]);
             }
             try json.endObject();
             try json.objectField("histograms");
             try json.beginObject();
             inline for (std.meta.tags(Histogram)) |id| {
-                const distribution = &captured.histograms[@intFromEnum(id)];
+                const distribution = &captured.histograms[@backingInt(id)];
                 try json.objectField(@tagName(id));
                 try json.beginObject();
                 try json.objectField("bounds_ns");
@@ -214,10 +214,10 @@ pub fn Metrics(comptime Definition: type) type {
 
 fn validateEnum(comptime T: type, comptime name: []const u8) void {
     if (@typeInfo(T) != .@"enum") @compileError(name ++ " must be an enum");
-    if (!@typeInfo(T).@"enum".is_exhaustive)
+    if (@typeInfo(T).@"enum".mode != .exhaustive)
         @compileError("metric enums must be exhaustive and numbered from zero without gaps");
-    for (std.meta.fields(T), 0..) |field, index| {
-        if (field.value != index)
+    for (@typeInfo(T).@"enum".field_values, 0..) |value, index| {
+        if (value != index)
             @compileError("metric enums must be exhaustive and numbered from zero without gaps");
     }
 }
@@ -239,27 +239,27 @@ fn validateName(comptime name: []const u8) void {
 }
 
 fn validateNames(comptime Counter: type, comptime Gauge: type, comptime Histogram: type) void {
-    const count = std.meta.fields(Counter).len + std.meta.fields(Gauge).len +
-        4 * std.meta.fields(Histogram).len;
+    const count = @typeInfo(Counter).@"enum".field_names.len + @typeInfo(Gauge).@"enum".field_names.len +
+        4 * @typeInfo(Histogram).@"enum".field_names.len;
     var names: [count][]const u8 = undefined;
     var index: usize = 0;
     @setEvalBranchQuota(10_000 + count * count * 1000);
     for (.{ Counter, Gauge }) |T| {
-        for (std.meta.fields(T)) |field| {
-            validateName(field.name);
-            names[index] = field.name;
+        for (@typeInfo(T).@"enum".field_names) |field_name| {
+            validateName(field_name);
+            names[index] = field_name;
             index += 1;
         }
     }
-    for (std.meta.fields(Histogram)) |field| {
-        validateName(field.name);
+    for (@typeInfo(Histogram).@"enum".field_names) |field_name| {
+        validateName(field_name);
         for (.{
             "",
             "_bucket",
             "_count",
             "_sum",
         }) |suffix| {
-            names[index] = field.name ++ suffix;
+            names[index] = field_name ++ suffix;
             index += 1;
         }
     }

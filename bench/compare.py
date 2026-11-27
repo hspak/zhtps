@@ -77,16 +77,15 @@ def wait_ready(process, port, address="127.0.0.1", tls=False):
 def build():
     BUILD.mkdir(parents=True, exist_ok=True)
     commands = [
-        ["zig", "build", "-Doptimize=Debug", "--prefix", "zig-out/bench/debug"],
+        ["zig", "build", "-Doptimize=debug", "--prefix", "zig-out/bench/debug"],
         ["zig", "build", "--release=safe", "--prefix", "zig-out/bench/release_safe"],
         ["go", "build", "-o", "zig-out/bench/go_server", "bench/go_server/main.go"],
         ["go", "build", "-o", "zig-out/bench/load", "bench/load/main.go", "bench/load/offered.go"],
     ]
-    env = dict(os.environ, GOCACHE="/tmp/zhtps-go-cache")
+    env = dict(os.environ, GOCACHE="/tmp/zhtps-go-cache", ZIG_GLOBAL_CACHE_DIR="/tmp/zhtps-zig-global-cache")
     for args in commands:
         if args[0] == "zig":
-            args += ["--cache-dir", "/tmp/zhtps-zig-cache", "--global-cache-dir",
-                     "/tmp/zhtps-zig-global-cache", "--summary", "all"]
+            args += ["--cache-dir", "/tmp/zhtps-zig-cache", "--summary", "all"]
         print("Building:", " ".join(args), flush=True)
         command(args, env=env)
     return commands

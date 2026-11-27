@@ -6,7 +6,7 @@ const sources = @import("openssl/sources.zon");
 
 pub const Options = struct {
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
 };
 
 pub const AddLibraryError = error{UnsupportedTarget};
@@ -36,7 +36,7 @@ pub fn addLibrary(b: *std.Build, options: Options) AddLibraryError!?*std.Build.S
     module.addIncludePath(generated.path(b, "include"));
     module.addIncludePath(source.path("."));
     module.addIncludePath(source.path("include"));
-    if (options.optimize == .ReleaseFast or options.optimize == .ReleaseSmall)
+    if (options.optimize == .fast or options.optimize == .small)
         module.addCMacro("NDEBUG", "1");
     var include_paths: std.StringHashMapUnmanaged(void) = .empty;
     defer include_paths.deinit(b.allocator);

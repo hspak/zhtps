@@ -208,10 +208,11 @@ fn compressible(name: []const u8) bool {
 }
 
 test "static cache releases preparation resources after allocation failure" {
+    const repeat = @import("../../test_fixtures.zig").repeat;
     const testing = std.testing;
     var root = testing.tmpDir(.{});
     defer root.cleanup();
-    try root.dir.writeFile(testing.io, .{ .sub_path = "index.html", .data = "compress me\n" ** 2048 });
+    try root.dir.writeFile(testing.io, .{ .sub_path = "index.html", .data = repeat("compress me\n", 2048) });
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const length = try root.dir.realPath(testing.io, &buffer);
     const prepareCache = struct {

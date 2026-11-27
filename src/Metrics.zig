@@ -4,9 +4,9 @@ const std = @import("std");
 const Atomic = std.atomic.Value(u64);
 const Metrics = @This();
 
-counters: [std.meta.fields(Counter).len]Atomic = @splat(.init(0)),
-gauges: [std.meta.fields(Gauge).len]Atomic = @splat(.init(0)),
-latency: [std.meta.fields(Histogram).len]AtomicDistribution = @splat(.{}),
+counters: [@typeInfo(Counter).@"enum".field_names.len]Atomic = @splat(.init(0)),
+gauges: [@typeInfo(Gauge).@"enum".field_names.len]Atomic = @splat(.init(0)),
+latency: [@typeInfo(Histogram).@"enum".field_names.len]AtomicDistribution = @splat(.{}),
 
 pub const Counter = enum {
     connections_accepted_total,
@@ -110,9 +110,9 @@ const AtomicDistribution = struct {
 
 /// Owns a copy of the observations, independent of subsequent metric updates.
 pub const Snapshot = struct {
-    counters: [std.meta.fields(Counter).len]u64 = @splat(0),
-    gauges: [std.meta.fields(Gauge).len]u64 = @splat(0),
-    histograms: [std.meta.fields(Histogram).len]Distribution = @splat(.{}),
+    counters: [@typeInfo(Counter).@"enum".field_names.len]u64 = @splat(0),
+    gauges: [@typeInfo(Gauge).@"enum".field_names.len]u64 = @splat(0),
+    histograms: [@typeInfo(Histogram).@"enum".field_names.len]Distribution = @splat(.{}),
 
     pub const Distribution = struct {
         /// Noncumulative counts with inclusive upper bounds from bounds_ns.
@@ -123,17 +123,17 @@ pub const Snapshot = struct {
 
     /// Returns the captured count, independent of subsequent recorder updates.
     pub fn counter(captured: *const Snapshot, id: Counter) u64 {
-        return captured.counters[@intFromEnum(id)];
+        return captured.counters[@backingInt(id)];
     }
 
     /// Returns the captured occupancy, independent of subsequent recorder updates.
     pub fn gauge(captured: *const Snapshot, id: Gauge) u64 {
-        return captured.gauges[@intFromEnum(id)];
+        return captured.gauges[@backingInt(id)];
     }
 
     /// Borrows the distribution from this snapshot.
     pub fn histogram(captured: *const Snapshot, id: Histogram) *const Distribution {
-        return &captured.histograms[@intFromEnum(id)];
+        return &captured.histograms[@backingInt(id)];
     }
 
     /// Adds observations and occupancy from another worker. Draining means any
@@ -141,7 +141,7 @@ pub const Snapshot = struct {
     pub fn merge(captured: *Snapshot, other: *const Snapshot) void {
         for (&captured.counters, other.counters) |*total, amount| total.* +%= amount;
         inline for (std.meta.tags(Gauge)) |id| {
-            const index = @intFromEnum(id);
+            const index = @backingInt(id);
             if (id == .draining) {
                 captured.gauges[index] = @max(captured.gauges[index], other.gauges[index]);
             } else captured.gauges[index] += other.gauges[index];
@@ -158,7 +158,7 @@ pub const Recorder = struct {
 
     /// All updates must run on the recorder's owning thread; snapshot readers may run concurrently.
     pub fn add(owned: Recorder, counter: Counter, amount: u64) void {
-        increment(&owned.metrics.counters[@intFromEnum(counter)], amount, false);
+        increment(&owned.metrics.counters[@backingInt(counter)], amount, false);
     }
 
     /// All updates must run on the recorder's owning thread; snapshot readers may run concurrently.
@@ -187,17 +187,17 @@ fn increment(destination: *Atomic, amount: u64, comptime concurrent: bool) void 
 
 /// Atomically adds a count, wrapping on overflow. Supports concurrent writers.
 pub fn add(metrics: *Metrics, counter: Counter, amount: u64) void {
-    increment(&metrics.counters[@intFromEnum(counter)], amount, true);
+    increment(&metrics.counters[@backingInt(counter)], amount, true);
 }
 
 /// Reads the current count atomically without synchronizing unrelated memory.
 pub fn get(metrics: *const Metrics, counter: Counter) u64 {
-    return metrics.counters[@intFromEnum(counter)].load(.monotonic);
+    return metrics.counters[@backingInt(counter)].load(.monotonic);
 }
 
 /// Publishes a gauge atomically. Concurrent writers replace, rather than combine, values.
 pub fn set(metrics: *Metrics, gauge: Gauge, amount: u64) void {
-    metrics.gauges[@intFromEnum(gauge)].store(amount, .monotonic);
+    metrics.gauges[@backingInt(gauge)].store(amount, .monotonic);
 }
 
 /// Atomically records a duration and its bucket; snapshots may see the two updates separately.
@@ -211,7 +211,7 @@ fn record(
     nanoseconds: u64,
     comptime concurrent: bool,
 ) void {
-    const distribution = &metrics.latency[@intFromEnum(histogram)];
+    const distribution = &metrics.latency[@backingInt(histogram)];
     var bucket: usize = 0;
     while (bucket < bounds_ns.len and nanoseconds > bounds_ns[bucket]) : (bucket += 1) {}
     increment(&distribution.buckets[bucket], 1, concurrent);

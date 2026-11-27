@@ -500,8 +500,9 @@ test "incomplete body reports truncation and body size is bounded" {
 }
 
 test "header block scans preserve line endings fragmentation and pipeline boundaries" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const testing = std.testing;
-    const padding = "a" ** 96;
+    const padding = repeat("a", 96);
     for (0..97) |length| {
         var storage: [256]u8 = undefined;
         const wire = try std.fmt.bufPrint(
@@ -518,7 +519,7 @@ test "header block scans preserve line endings fragmentation and pipeline bounda
         for ([_][]const u8{ "\rX", "\n" }) |ending| {
             const invalid = try std.fmt.bufPrint(
                 &storage,
-                "GET / HTTP/1.1\r\nHost: local\r\nX-Pad: {s}{s}" ++ "b" ** 32,
+                "GET / HTTP/1.1\r\nHost: local\r\nX-Pad: {s}{s}" ++ repeat("b", 32),
                 .{ padding[0..length], ending },
             );
             for (1..invalid.len + 1) |fragment| {
@@ -531,8 +532,9 @@ test "header block scans preserve line endings fragmentation and pipeline bounda
 }
 
 test "header block scans respect exact storage limits and unaligned input" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const testing = std.testing;
-    const wire = "GET / HTTP/1.1\r\nHost: local\r\nX-Pad: " ++ "a" ** 64 ++ "\r\n\r\n";
+    const wire = "GET / HTTP/1.1\r\nHost: local\r\nX-Pad: " ++ repeat("a", 64) ++ "\r\n\r\n";
     var input: [wire.len + 64]u8 = undefined;
     for (0..64) |offset| {
         @memcpy(input[offset..][0..wire.len], wire);
@@ -547,7 +549,7 @@ test "header block scans respect exact storage limits and unaligned input" {
             } else {
                 const step = try result;
                 try testing.expectEqual(wire.len, step.consumed);
-                try testing.expectEqualStrings("a" ** 64, step.event.head.headers[1].value);
+                try testing.expectEqualStrings(repeat("a", 64), step.event.head.headers[1].value);
                 try testing.expectEqualStrings(wire, head[1..][0..wire.len]);
             }
             try testing.expectEqual(@as(u8, 0xa5), head[0]);
@@ -557,8 +559,9 @@ test "header block scans respect exact storage limits and unaligned input" {
 }
 
 test "fuzz framing is invariant under transport fragmentation" {
-    const corpus = [_][]const u8{
-        "GET / HTTP/1.1\r\nHost: local\r\nX-Long: " ++ "a" ** 95 ++ "\r\n\r\nNEXT",
+    const repeat = @import("../test_fixtures.zig").repeat;
+    const corpus = comptime [_][]const u8{
+        "GET / HTTP/1.1\r\nHost: local\r\nX-Long: " ++ repeat("a", 95) ++ "\r\n\r\nNEXT",
         "GET / HTTP/1.1\r\nHost: local\r\n\r\nNEXT",
         "POST / HTTP/1.1\r\nHost: local\r\nContent-Length: 3\r\n\r\nabcNEXT",
         "POST / HTTP/1.1\r\nHost: local\r\nTransfer-Encoding: chunked\r\n\r\n3;x=\"y\"\r\nabc\r\n0\r\nDigest: v\r\n\r\nNEXT",

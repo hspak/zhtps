@@ -100,6 +100,7 @@ class TlsTests(unittest.TestCase):
             "-nodes", "-keyout", str(cls.key), "-out", str(cls.cert), "-days", "1",
             "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
             "-addext", "keyUsage=critical,digitalSignature,keyCertSign,cRLSign",
+            "-addext", "subjectKeyIdentifier=hash",
         ], check=True, capture_output=True)
         cls.context = ssl.create_default_context(cafile=str(cls.cert))
         # HTTP/1 framing checks explicitly negotiate that protocol now that h2
@@ -646,13 +647,16 @@ class TlsTests(unittest.TestCase):
         intermediate_csr = self.path / "intermediate.csr"
         intermediate_cert = self.path / "intermediate.pem"
         intermediate_ext = self.path / "intermediate.ext"
-        intermediate_ext.write_text("basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n")
+        intermediate_ext.write_text("basicConstraints=critical,CA:TRUE,pathlen:0\n"
+                                    "keyUsage=critical,keyCertSign,cRLSign\n"
+                                    "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n")
         leaf_key = self.path / "leaf.key"
         leaf_csr = self.path / "leaf.csr"
         leaf_cert = self.path / "leaf.pem"
         leaf_ext = self.path / "leaf.ext"
         leaf_ext.write_text("basicConstraints=critical,CA:FALSE\nsubjectAltName=DNS:localhost\n"
-                            "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n")
+                            "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
+                            "authorityKeyIdentifier=keyid:always\n")
         for key, csr, subject in ((intermediate_key, intermediate_csr, "/CN=Intermediate"),
                                   (leaf_key, leaf_csr, "/CN=localhost")):
             openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",

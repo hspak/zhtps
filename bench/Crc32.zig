@@ -11,9 +11,9 @@ crc: u32 = 0xffffffff,
 
 const V = @Vector(2, u64);
 const Wide = @Vector(8, u64);
-// Zig 0.16's native backend cannot encode PCLMULQDQ; LLVM handles both widths.
-const has_hardware = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
-const has_wide = has_hardware and builtin.cpu.has(.x86, .avx512f);
+// Both hardware paths use LLVM inline assembly for carry-less multiplication.
+const has_hardware = builtin.target.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm;
+const has_wide = has_hardware and builtin.target.cpu.has(.x86, .avx512f);
 const Mode = enum(u8) {
     unknown,
     portable,

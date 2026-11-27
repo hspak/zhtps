@@ -97,7 +97,7 @@ infer its authorization, representation history, or transaction effects.
   Sequential pipeline handling preserves response order, at the cost of
   head-of-line blocking. Bounded half-close/drain balances delivery against slot
   retention; it cannot guarantee delivery to indefinitely slow peers.
-- Date syntax remains strict and accepts all three HTTP-date forms. zeit 0.9.0
+- Date syntax remains strict and accepts all three HTTP-date forms. zeit 0.10.0
   supplies UTC calendars, weekday/month names, leap-year checks, Unix conversion,
   response date formatting, and wall-clock acquisition. Its general text parsers
   do not implement the full HTTP-date contract. RFC 850's two-digit year is

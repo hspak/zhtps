@@ -89,7 +89,7 @@ pub fn main(init: std.process.Init) !void {
         "GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n",
         "GET / HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n" ++
             "User-Agent: hot-path-benchmark/1.0\r\nAccept: text/html, application/json\r\n" ++
-            "Cookie: session=" ++ "a" ** 256 ++ "\r\n\r\n",
+            "Cookie: session=" ++ &@as([256]u8, @splat('a')) ++ "\r\n\r\n",
     }, 0..) |request, index| {
         var head: [4096]u8 = undefined;
         var trailers: [256]u8 = undefined;
@@ -121,7 +121,7 @@ noinline fn runAdmission(
         // Keep runtime options and bucket storage visible as in the server loop.
         std.mem.doNotOptimizeAway(admission);
         const decision = admission.acquire(now, draining);
-        decisions[@intFromEnum(decision)] += 1;
+        decisions[@backingInt(decision)] += 1;
         admission.release(decision);
     }
     return decisions;

@@ -3,9 +3,7 @@
 
 const std = @import("std");
 const http = @import("http.zig");
-const c = @cImport({
-    @cInclude("nghttp2/nghttp2.h");
-});
+const c = @import("c");
 
 pub const Error = std.mem.Allocator.Error || error{
     Protocol,

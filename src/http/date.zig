@@ -50,7 +50,7 @@ pub fn parse(bytes: []const u8, now: u64) ?i64 {
         // can denote valid 29-Feb-2000 after the RFC 850 century adjustment.
         const candidate = [_]u16{
             year,
-            @intFromEnum(month),
+            @backingInt(month),
             day,
             time.hour,
             time.minute,
@@ -58,7 +58,7 @@ pub fn parse(bytes: []const u8, now: u64) ?i64 {
         };
         const cutoff = [_]u16{
             future_year,
-            @intFromEnum(current.month),
+            @backingInt(current.month),
             future_day,
             current.hour,
             current.minute,

@@ -6,9 +6,9 @@ pub const linux = std.os.linux;
 const zeit = @import("zeit");
 
 comptime {
-    if (builtin.os.tag != .linux or builtin.cpu.arch != .x86_64)
+    if (builtin.target.os.tag != .linux or builtin.target.cpu.arch != .x86_64)
         @compileError("ZHTPS requires Linux on x86_64");
-    if (!builtin.cpu.hasAll(.x86, &.{
+    if (!builtin.target.cpu.hasAll(.x86, &.{
         .avx512bw,
         .avx512cd,
         .avx512dq,

@@ -92,23 +92,25 @@ const Output = struct {
 };
 
 test "JSON depth counts containers and ignores escaped string delimiters" {
-    try checkDepth("[" ** max_depth ++ "0" ++ "]" ** max_depth);
+    const repeat = @import("../test_fixtures.zig").repeat;
+    try checkDepth(repeat("[", max_depth) ++ "0" ++ repeat("]", max_depth));
     try std.testing.expectError(error.JsonTooDeep, checkDepth(
-        "[" ** (max_depth + 1) ++ "0" ++ "]" ** (max_depth + 1),
+        repeat("[", max_depth + 1) ++ "0" ++ repeat("]", max_depth + 1),
     ));
-    try checkDepth("{\"escaped\":\"\\\"" ++ "[{" ** 300 ++ "\\\\\"}");
+    try checkDepth("{\"escaped\":\"\\\"" ++ repeat("[{", 300) ++ "\\\\\"}");
     try std.testing.expectError(error.JsonTooDeep, checkDepth(
-        "{\"escaped\":\"\\\\\",\"child\":" ++ "[" ** max_depth ++ "0" ++ "]" ** max_depth ++ "}",
+        "{\"escaped\":\"\\\\\",\"child\":" ++ repeat("[", max_depth) ++ "0" ++ repeat("]", max_depth) ++ "}",
     ));
 }
 
 test "JSON output bounds recursive values and preserves scalar formatting" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const Node = struct { next: ?*@This() = null };
     var nodes: [max_depth + 1]Node = @splat(.{});
     for (nodes[0 .. nodes.len - 1], nodes[1..]) |*node, *next| node.next = next;
     var buffer: [4096]u8 = undefined;
     try std.testing.expectEqualStrings(
-        "{\"next\":" ** max_depth ++ "null" ++ "}" ** max_depth,
+        repeat("{\"next\":", max_depth) ++ "null" ++ repeat("}", max_depth),
         try write(&buffer, nodes[1]),
     );
     try std.testing.expectError(error.JsonTooDeep, write(&buffer, nodes[0]));
@@ -128,11 +130,12 @@ test "JSON output bounds recursive values and preserves scalar formatting" {
 }
 
 test "JSON output bounds custom serializers including raw and repeated writes" {
+    const repeat = @import("../test_fixtures.zig").repeat;
     const Custom = struct {
         depth: usize,
         pub fn jsonStringify(custom: @This(), stringify: *std.json.Stringify) Writer.Error!void {
             for (0..custom.depth) |_| try stringify.beginArray();
-            try stringify.write("\\\"" ++ "[{" ** 300);
+            try stringify.write("\\\"" ++ repeat("[{", 300));
             for (0..custom.depth) |_| try stringify.endArray();
         }
     };

@@ -391,7 +391,8 @@ test "memory regression rejects deeply nested JSON input over HTTP" {
             .body = .json,
         })};
     };
-    const body = "{\"next\":" ** 257 ++ "null" ++ "}" ** 257;
+    const objects: [257][8]u8 = @splat("{\"next\":".*);
+    const body = comptime std.mem.asBytes(&objects) ++ "null" ++ &@as([257]u8, @splat('}'));
     const wire = std.fmt.comptimePrint(
         "POST / HTTP/1.1\r\nHost: local\r\nContent-Type: application/json\r\n" ++
             "Content-Length: {d}\r\n\r\n{s}" ++
@@ -590,7 +591,8 @@ test "static files stream beyond scratch capacity and support HEAD and revalidat
     const testing = std.testing;
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    const payload = "0123456789abcdef" ** (16 * 1024);
+    const blocks: [16 * 1024][16]u8 = @splat("0123456789abcdef".*);
+    const payload = std.mem.asBytes(&blocks);
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "large.bin", .data = payload });
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "empty.txt", .data = "" });
     var services: static_site.Services = .{ .directory = tmp.dir };

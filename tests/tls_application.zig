@@ -133,13 +133,15 @@ const api = struct {
         try stream.writer.writeAll(call.local.retained);
     }
 
+    const download: [512 * 1024][16]u8 = @splat("0123456789abcdef".*);
+
     fn generated(call: *C) !zhtps.http.Response {
         return call.stream(.{ .length = 8 * 1024 * 1024 }, produceDownload);
     }
 
     fn produceDownload(_: *C, stream: *zhtps.ResponseStream) !void {
         for (0..8192) |_| {
-            try stream.writer.writeAll("0123456789abcdef" ** 64);
+            try stream.writer.writeAll(std.mem.asBytes(&download)[0..1024]);
             _ = generated_bytes.fetchAdd(1024, .release);
         }
     }
@@ -203,7 +205,7 @@ const api = struct {
     }
 
     fn large(call: *C) !zhtps.http.Response {
-        return call.text(.ok, "0123456789abcdef" ** (512 * 1024));
+        return call.text(.ok, std.mem.asBytes(&download));
     }
 
     fn lifecycleEcho(call: *C) !zhtps.http.Response {

@@ -2,13 +2,13 @@
 
 const std = @import("std");
 const linux = std.os.linux;
-pub const CpuSet = std.StaticBitSet(1024);
+pub const CpuSet = std.bit_set.Static(1024);
 const platform = @import("../platform.zig");
 const Resources = @This();
 
 report: Report = .{},
-allowed: CpuSet = .initEmpty(),
-cores: CpuSet = .initEmpty(),
+allowed: CpuSet = .empty,
+cores: CpuSet = .empty,
 placement: [256]u16 = undefined,
 placement_count: usize = 0,
 
@@ -52,7 +52,7 @@ pub const Report = struct {
 /// to size from unrestricted host totals. No host settings are changed.
 pub fn detect(gpa: std.mem.Allocator, io: std.Io) Error!Resources {
     const affinity = try platform.getAffinity();
-    var allowed: CpuSet = .initEmpty();
+    var allowed: CpuSet = .empty;
     for (0..allowed.capacity()) |cpu| {
         if (platform.cpuAllowed(&affinity, cpu)) allowed.set(cpu);
     }
@@ -287,7 +287,7 @@ fn applyQuota(resources: *Resources, quota: u64, period: u64) Error!void {
 }
 
 fn readCores(resources: *Resources, io: std.Io, root: std.Io.Dir) Error!void {
-    var seen: CpuSet = .initEmpty();
+    var seen: CpuSet = .empty;
     var iterator = resources.allowed.iterator(.{});
     while (iterator.next()) |cpu| {
         if (seen.isSet(cpu)) continue;
@@ -301,7 +301,7 @@ fn readCores(resources: *Resources, io: std.Io, root: std.Io.Dir) Error!void {
         const text = (try readOptional(io, root, name, &buffer)) orelse {
             // Unknown SMT topology must not turn a large logical CPU count into
             // an equally large automatic transport pool.
-            resources.cores = .initEmpty();
+            resources.cores = .empty;
             resources.cores.set(resources.allowed.findFirstSet().?);
             resources.report.physical_cores = 1;
             return;
@@ -382,7 +382,7 @@ fn readNic(resources: *Resources, io: std.Io, root: std.Io.Dir, interface: []con
             if (byte != '0' and byte != ',') return;
         }
     }
-    var irq_cpus: CpuSet = .initEmpty();
+    var irq_cpus: CpuSet = .empty;
     var irqs = nic.openDir(io, "device/msi_irqs", .{ .iterate = true }) catch null;
     if (irqs) |*directory| {
         defer directory.close(io);
@@ -397,7 +397,7 @@ fn readNic(resources: *Resources, io: std.Io, root: std.Io.Dir, interface: []con
         if (irq == 0) return;
         try readIrq(io, root, irq, &irq_cpus);
     }
-    var excluded: CpuSet = .initEmpty();
+    var excluded: CpuSet = .empty;
     var domains: [256]CpuSet = undefined;
     var domain_count: usize = 0;
     var iterator = irq_cpus.iterator(.{});
@@ -506,7 +506,7 @@ fn number(text: []const u8) Error!u64 {
 }
 
 fn cpuList(text: []const u8) Error!CpuSet {
-    var result: CpuSet = .initEmpty();
+    var result: CpuSet = .empty;
     var parts = std.mem.splitScalar(u8, std.mem.trim(u8, text, " \t\r\n"), ',');
     while (parts.next()) |part| {
         var range = std.mem.splitScalar(u8, part, '-');

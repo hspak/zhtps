@@ -8,10 +8,10 @@ pub fn validateOptions(comptime T: type, comptime names: []const []const u8) voi
     if (@typeInfo(T) != .@"struct") @compileError("options must be a struct");
     // Tuple declarations share an evaluation budget before compileRoutes runs.
     @setEvalBranchQuota(1_000_000);
-    for (std.meta.fields(T)) |field| {
+    for (@typeInfo(T).@"struct".field_names) |field_name| {
         for (names) |name| {
-            if (std.mem.eql(u8, field.name, name)) break;
-        } else @compileError("unknown option: " ++ field.name);
+            if (std.mem.eql(u8, field_name, name)) break;
+        } else @compileError("unknown option: " ++ field_name);
     }
 }
 

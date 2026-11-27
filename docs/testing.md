@@ -17,7 +17,7 @@ zig build test-victoria-logs
 zig build test-victoria-metrics
 zig build test-application test-upload test-response-streaming
 zig build test-static-zstd -Dhttp2-python=/tmp/zhtps-h2-tests/bin/python
-zig build test -Dtest-filter='fuzz framing' -Derror-tracing=false --fuzz=100K
+zig build test -Dtest-filter='fuzz framing' --fuzz=100K
 python3 tests/load.py --port 8080 --rate 1000 --duration 10 --connections 32
 python3 tests/sweep.py zig-out/bin/zhtps --output docs/load-sweep.json
 ```
@@ -57,10 +57,7 @@ real io_uring operations; they require an environment that permits those calls.
 The ongoing [failure-mode comparison](failure-modes.md) records raw HTTP/1 and
 HTTP/2 cases against Node and Go, retained policy differences, and regression fixes.
 The fuzz target compares complete versus fragmented parsing, message boundaries,
-decoded bodies, trailers, and errors. This host's Zig 0.16 fuzz test runner has an
-error-return-trace type mismatch; `-Derror-tracing=false` works around that compiler
-library issue while retaining Debug runtime safety checks. Tests use the LLVM
-backend because the native backend did not generate usable fuzz coverage here.
+decoded bodies, trailers, and errors. The project uses LLVM for fuzz coverage.
 
 ## Load methodology
 

@@ -1,11 +1,11 @@
 # ZHTPS
 
-An embeddable HTTP server and standalone executable for Zig 0.16.0, built on Linux
+An embeddable HTTP server and standalone executable for Zig 0.17.1, built on Linux
 io_uring. Requires Linux 6.0+ and an x86-64-v4 CPU (including AVX-512). Builds pinned
 OpenSSL 3.5 LTS and libnghttp2 sources with Zig by default.
 
 [Build and run](docs/getting-started.md) · [Documentation](docs/README.md) ·
-[Benchmarks](docs/benchmarks.html)
+[Benchmarks](docs/benchmarks.html) · [Zig 0.17 migration](zig0.17.md)
 
 ## Features
 
@@ -57,7 +57,7 @@ one certificate chain without SNI-based selection or client-certificate authenti
 - **Bounded input:** Limits headers, field counts, paths, bodies, trailers, and total
   chunk framing; checked size arithmetic and bounded SIMD reads protect storage.
 - **Bounded application storage:** Request scratch and JSON nesting have explicit
-  limits, including scratch bounds in ReleaseFast.
+  limits, including scratch bounds in fast mode.
 - **Compile-time contracts:** Rejects invalid or ambiguous routes, unknown declaration
   options, and invalid metric definitions before serving.
 - **Response validation:** Checks header syntax, reserves framing fields, verifies
@@ -80,8 +80,8 @@ one certificate chain without SNI-based selection or client-certificate authenti
   fixed metric cardinality, and input-free error bodies limit disclosure and log floods.
 - **TLS policy:** Requires TLS 1.3 and OpenSSL security level 2, validates credentials
   at startup, and disables early data, record compression, and renegotiation.
-- **Executable hardening:** The standalone server uses PIE for address randomization;
-  ReleaseSafe retains runtime safety checks.
+- **Executable hardening:** The standalone server uses PIE for address randomization.
+  Safe mode retains runtime safety checks.
 - **Deployment input safety:** Configuration generators validate addresses and create
   files exclusively to reject injection, accidental overwrites, and symlink targets.
 
@@ -130,7 +130,7 @@ See [runtime details](docs/runtime.md), [SIMD measurements](docs/simd.md),
 
 ## Knobs
 
-Start with `-Doptimize=ReleaseSafe` (the build default is `Debug`) and measure
+Start with `-Doptimize=safe` (the build default is `debug`) and measure
 successful throughput, p99 latency, errors, queueing, and memory under your actual
 workload. The standalone executable accepts all of the flags below.
 

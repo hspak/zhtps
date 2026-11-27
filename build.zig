@@ -8,11 +8,11 @@ const zstd = @import("build/zstd.zig");
 const DeclarationOptions = struct {
     module: *std.Build.Module,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.lang.Optimize,
 };
 
 pub fn build(b: *std.Build) !void {
-    const format_paths = &.{
+    const format_paths = b.pathList(&.{
         "build.zig",
         "build.zig.zon",
         "build",
@@ -23,7 +23,7 @@ pub fn build(b: *std.Build) !void {
         "examples/embedded/build.zig.zon",
         "examples/embedded/main.zig",
         "examples/embedded/endpoints.zig",
-    };
+    });
     b.step("fmt", "Format maintained Zig sources").dependOn(&b.addFmt(.{
         .paths = format_paths,
     }).step);
@@ -56,7 +56,7 @@ pub fn build(b: *std.Build) !void {
     const error_tracing = b.option(
         bool,
         "error-tracing",
-        "Override error return tracing (use false for the Zig 0.16 fuzz runner)",
+        "Override error return tracing",
     );
     const zeit = b.dependency("zeit", .{ .target = target, .optimize = optimize }).module("zeit");
     const mod = b.addModule("zhtps", .{
@@ -75,51 +75,35 @@ pub fn build(b: *std.Build) !void {
             .imports = &.{.{ .name = "zhtps", .module = mod }},
         }),
     });
+    const bindings = b.addTranslateC(.{
+        .root_source_file = b.path("src/c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
     if (system_openssl) {
-        mod.linkSystemLibrary("ssl", .{});
-        mod.linkSystemLibrary("crypto", .{});
+        bindings.linkSystemLibrary("ssl", .{});
+        bindings.linkSystemLibrary("crypto", .{});
     } else if (try openssl.addLibrary(b, .{ .target = target, .optimize = optimize })) |library| {
         mod.linkLibrary(library);
+        bindings.addIncludePath(library.getEmittedIncludeTree());
     }
     if (system_nghttp2) {
-        mod.linkSystemLibrary("nghttp2", .{});
+        bindings.linkSystemLibrary("nghttp2", .{});
     } else if (nghttp2.addLibrary(b, .{ .target = target, .optimize = optimize })) |library| {
         mod.linkLibrary(library);
-        mod.addCMacro("NGHTTP2_STATICLIB", "1");
+        bindings.addIncludePath(library.getEmittedIncludeTree());
+        bindings.defineCMacro("NGHTTP2_STATICLIB", "1");
     }
     mod.link_libc = true;
     if (system_zstd) {
-        mod.linkSystemLibrary("zstd", .{});
+        bindings.linkSystemLibrary("zstd", .{});
     } else if (zstd.addLibrary(b, .{ .target = target, .optimize = optimize })) |library| {
         mod.linkLibrary(library);
+        bindings.addIncludePath(library.getEmittedIncludeTree());
     }
-    mod.addIncludePath(b.path("src"));
-    // An explicit Linux target disables Zig's implicit native search paths.
-    // Reuse host libraries only when the architecture, OS and ABI match.
-    const host = b.graph.host.result;
-    if ((system_openssl or system_nghttp2 or system_zstd) and b.sysroot == null and
-        target.result.cpu.arch == host.cpu.arch and
-        target.result.os.tag == host.os.tag and target.result.abi == host.abi and
-        (target.result.abi != .gnu or target.result.os.version_range.linux.glibc.order(
-            host.os.version_range.linux.glibc,
-        ) == .eq))
-    {
-        const paths = std.zig.system.NativePaths.detect(
-            b.allocator,
-            b.graph.io,
-            &host,
-            &b.graph.environ_map,
-        ) catch @panic("cannot discover native library search paths");
-        for (paths.include_dirs.items) |path| {
-            std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
-            mod.addSystemIncludePath(.{ .cwd_relative = path });
-        }
-        for (paths.lib_dirs.items) |path| {
-            std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
-            mod.addLibraryPath(.{ .cwd_relative = path });
-        }
-        for (paths.rpaths.items) |path| mod.addRPath(.{ .cwd_relative = path });
-    }
+    const system_libraries = system_openssl or system_nghttp2 or system_zstd;
+    if (system_libraries) addSystemPaths(b, target.result, bindings, mod);
+    mod.addImport("c", bindings.createModule());
     exe.pie = true;
     if (b.option(bool, "build-server", "Install the standalone server executable") orelse true) {
         b.installArtifact(exe);
@@ -131,7 +115,7 @@ pub fn build(b: *std.Build) !void {
             b.installFile("licenses/zstd.txt", "share/licenses/zhtps/zstd.txt");
     }
     const run = b.addRunArtifact(exe);
-    if (b.args) |args| run.addArgs(args);
+    run.addPassthruArgs();
     b.step("run", "Run the HTTP server").dependOn(&run.step);
     const application_bench = b.addExecutable(.{
         .name = "application-bench",
@@ -207,7 +191,7 @@ pub fn build(b: *std.Build) !void {
     const tests = b.addTest(.{
         .root_module = mod,
         .filters = if (filter) |name| &.{name} else &.{},
-        // Zig 0.16's native x86 backend does not populate fuzz coverage PCs.
+        // Use LLVM coverage instrumentation for the parser fuzz target.
         .use_llvm = true,
     });
     const test_step = b.step("test", "Run protocol, component and declaration tests");
@@ -229,14 +213,14 @@ pub fn build(b: *std.Build) !void {
         test_step.dependOn(declarations);
         test_step.dependOn(&checksum_run.step);
     }
-    const consumer = b.addSystemCommand(&.{
-        b.graph.zig_exe,
+    const consumer = std.Build.Step.Run.create(b, "test embedded consumer");
+    consumer.addFileArg(.zig_exe);
+    consumer.addArgs(&.{
         "build",
         "test",
-        "--global-cache-dir",
-        // The consumer changes directory, so a relative cache path would fetch again.
-        b.pathResolve(&.{ b.graph.cache.cwd, b.graph.global_cache_root.path orelse "." }),
+        "--build-file",
     });
+    consumer.addFileArg(b.path("examples/embedded/build.zig"));
     consumer.addArg(b.fmt("-Doptimize={s}", .{@tagName(optimize)}));
     consumer.addArg(b.fmt("-Dsystem-openssl={}", .{system_openssl}));
     consumer.addArg(b.fmt("-Dsystem-nghttp2={}", .{system_nghttp2}));
@@ -245,7 +229,9 @@ pub fn build(b: *std.Build) !void {
     const consumer_cpu = target.query.serializeCpuAlloc(b.allocator) catch @panic("OOM");
     consumer.addArg(b.fmt("-Dtarget={s}", .{consumer_target}));
     consumer.addArg(b.fmt("-Dcpu={s}", .{consumer_cpu}));
-    consumer.setCwd(b.path("examples/embedded"));
+    if (system_libraries) {
+        for (b.graph.search_prefixes.items) |prefix| consumer.addArgs(&.{ "--search-prefix", prefix });
+    }
     b.step("test-library", "Build and test a separate project importing zhtps").dependOn(&consumer.step);
     const wire = b.addSystemCommand(&.{ "python3", "tests/wire.py" });
     const victoria_logs = b.addSystemCommand(&.{ "python3", "tests/victoria_logs.py" });
@@ -354,7 +340,7 @@ pub fn build(b: *std.Build) !void {
         }),
     });
     const run_hot_paths = b.addRunArtifact(hot_paths);
-    if (b.args) |args| run_hot_paths.addArgs(args);
+    run_hot_paths.addPassthruArgs();
     b.step(
         "bench-hot-paths",
         "Measure admission, metrics, and parsing CPU costs",
@@ -387,6 +373,49 @@ pub fn build(b: *std.Build) !void {
         access_log,
         .{},
     ).step);
+}
+
+fn addSystemPaths(
+    b: *std.Build,
+    target: std.Target,
+    bindings: *std.Build.Step.TranslateC,
+    module: *std.Build.Module,
+) void {
+    // The configure phase observes search prefixes, the environment and host directories.
+    b.graph.poisonCache();
+    for (b.graph.search_prefixes.items) |prefix| {
+        // The compile step inherits --search-prefix. Translation needs it explicitly.
+        const include = b.pathJoin(&.{ prefix, "include" });
+        const lib = b.pathJoin(&.{ prefix, "lib" });
+        bindings.addSystemIncludePath(b.graph.cwdRelativePath(include));
+        bindings.addCFlags(&.{ "-L", lib });
+    }
+    if (b.graph.search_prefixes.items.len != 0 or
+        b.graph.environ_map.get("PKG_CONFIG_SYSROOT_DIR") != null) return;
+
+    // An explicit Linux target disables Zig's implicit native search paths.
+    const host = b.graph.host.result;
+    if (target.cpu.arch != host.cpu.arch or target.os.tag != host.os.tag or target.abi != host.abi)
+        return;
+    if (target.abi == .gnu and target.os.version_range.linux.glibc.order(
+        host.os.version_range.linux.glibc,
+    ) != .eq) return;
+    const paths = std.zig.system.NativePaths.detect(
+        b.allocator,
+        b.graph.io,
+        &host,
+        &b.graph.environ_map,
+    ) catch @panic("cannot discover native library search paths");
+    for (paths.include_dirs.items) |path| {
+        std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
+        bindings.addSystemIncludePath(b.graph.cwdRelativePath(path));
+    }
+    for (paths.lib_dirs.items) |path| {
+        std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
+        module.addLibraryPath(b.graph.cwdRelativePath(path));
+        bindings.addCFlags(&.{ "-L", path });
+    }
+    for (paths.rpaths.items) |path| module.addRPath(b.graph.cwdRelativePath(path));
 }
 
 fn addEndpointDeclarationTests(

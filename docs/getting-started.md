@@ -1,6 +1,6 @@
 # Build and run
 
-A Zig 0.16.0 HTTP/1.1 and HTTP/2 server library with a standalone executable. Serving
+A Zig 0.17.1 HTTP/1.1 and HTTP/2 server library with a standalone executable. Serving
 requires Linux x86-64-v4 and the io_uring capabilities described below. The transport uses
 `std.os.linux.IoUring` directly. Each worker thread owns a ring, connections,
 request storage, admission permits, and completion lifetimes. The pinned
@@ -36,8 +36,9 @@ The dependencies can independently use system installations:
 
 Each system option skips fetching its bundled source. All modes link libc. The
 default target is Linux x86-64-v4 with glibc; cross builds need matching headers
-and libraries for any dependency selected in system mode. Native builds select
-the host glibc version.
+and libraries for any dependency selected in system mode. Use
+`--search-prefix <target-prefix>` to supply its `include/` and `lib/` directories
+to both header translation and linking. Native builds select the host glibc version.
 
 Bundled builds install dependency licenses under `zig-out/share/licenses/zhtps/`.
 Include those notices when distributing the executable. TLS integration tests
@@ -51,7 +52,7 @@ scheduling, admission, and bounded stream storage. See [HTTP/2](http2.md)
 for configuration, integration tests, and the Go comparison.
 
 ```sh
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 ./zig-out/bin/zhtps --port 8080 --admin-port 9090
 curl http://127.0.0.1:8080/
 curl --data-binary 'hello' http://127.0.0.1:8080/echo
